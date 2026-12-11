@@ -1,0 +1,187 @@
+[
+  {
+    "id": "binary-search-tree",
+    "name": "CS Binary Search Tree",
+    "previewUrl": "/samples/binary-search-tree.svg",
+    "tree": {
+      "title": "Binary Search Tree (Root 50)",
+      "diagramType": "flowchart",
+      "summary": "A balanced binary search tree with seven nodes, rooted at fifty, where smaller values branch left and larger values branch right.",
+      "rootId": "n50",
+      "nodes": {
+        "n50": {
+          "id": "n50",
+          "label": "Root: 50",
+          "description": "The root node holds the value fifty. Its left child is thirty and its right child is seventy.",
+          "spatialHint": "Top center",
+          "children": ["n30", "n70"]
+        },
+        "n30": {
+          "id": "n30",
+          "label": "Left Child: 30",
+          "description": "Node thirty is the left child of fifty. It branches left to twenty and right to forty.",
+          "spatialHint": "Middle left",
+          "children": ["n20", "n40"]
+        },
+        "n70": {
+          "id": "n70",
+          "label": "Right Child: 70",
+          "description": "Node seventy is the right child of fifty. It branches left to sixty and right to eighty.",
+          "spatialHint": "Middle right",
+          "children": ["n60", "n80"]
+        },
+        "n20": {
+          "id": "n20",
+          "label": "Leaf: 20",
+          "description": "Leaf node twenty is the smallest value in the tree, located at the far bottom left.",
+          "spatialHint": "Bottom far left",
+          "children": []
+        },
+        "n40": {
+          "id": "n40",
+          "label": "Leaf: 40",
+          "description": "Leaf node forty sits to the right of thirty and has no children.",
+          "spatialHint": "Bottom center-left",
+          "children": []
+        },
+        "n60": {
+          "id": "n60",
+          "label": "Leaf: 60",
+          "description": "Leaf node sixty sits to the left of seventy and has no children.",
+          "spatialHint": "Bottom center-right",
+          "children": []
+        },
+        "n80": {
+          "id": "n80",
+          "label": "Leaf: 80",
+          "description": "Leaf node eighty is the largest value in the tree, located at the far bottom right.",
+          "spatialHint": "Bottom far right",
+          "children": []
+        }
+      }
+    }
+  },
+  {
+    "id": "calculus-parabola",
+    "name": "Calculus Parabola & Tangent",
+    "previewUrl": "/samples/calculus-parabola.svg",
+    "tree": {
+      "title": "Graph of y equals x squared",
+      "diagramType": "chart",
+      "summary": "A coordinate plane showing the upward-opening parabola y equals x squared with a tangent line drawn at x equals one.",
+      "rootId": "overview",
+      "nodes": {
+        "overview": {
+          "id": "overview",
+          "label": "Parabola: y equals x squared",
+          "description": "A two-dimensional Cartesian graph centered at the origin, showing a symmetric U-shaped curve opening upward.",
+          "spatialHint": "Full canvas",
+          "children": ["axes", "vertex", "tangent"]
+        },
+        "axes": {
+          "id": "axes",
+          "label": "X and Y Axes",
+          "description": "The horizontal x-axis runs from negative three to positive three, and the vertical y-axis runs from zero to nine.",
+          "spatialHint": "Center crosshairs",
+          "children": []
+        },
+        "vertex": {
+          "id": "vertex",
+          "label": "Vertex at (0, 0)",
+          "description": "The lowest point of the curve is at the origin zero comma zero, where the slope is zero and the tangent line is flat.",
+          "spatialHint": "Bottom center at origin",
+          "children": []
+        },
+        "tangent": {
+          "id": "tangent",
+          "label": "Tangent at x equals 1",
+          "description": "At x equals one and y equals one, a straight tangent line touches the curve with a slope of two, representing the derivative two x.",
+          "spatialHint": "Upper right quadrant",
+          "children": []
+        }
+      }
+    }
+  },
+  {
+    "id": "series-led-circuit",
+    "name": "Series LED Circuit",
+    "previewUrl": "/samples/series-led-circuit.svg",
+    "tree": {
+      "title": "Simple Series LED Circuit",
+      "diagramType": "circuit",
+      "summary": "A closed single-loop DC circuit connecting a nine-volt battery, a three-hundred-thirty-ohm resistor, and a red LED in series.",
+      "rootId": "loop",
+      "nodes": {
+        "loop": {
+          "id": "loop",
+          "label": "Series Circuit Loop",
+          "description": "Current flows clockwise from the positive battery terminal through the resistor, then the LED, and back to the negative terminal.",
+          "spatialHint": "Full rectangular loop",
+          "children": ["battery", "resistor", "led"]
+        },
+        "battery": {
+          "id": "battery",
+          "label": "9V DC Battery",
+          "description": "A nine-volt direct current power source on the left side, with the positive terminal at the top and negative terminal at the bottom.",
+          "spatialHint": "Left vertical branch",
+          "children": []
+        },
+        "resistor": {
+          "id": "resistor",
+          "label": "330-Ohm Resistor",
+          "description": "A three-hundred-thirty-ohm current-limiting resistor along the top wire, protecting the LED from excess current.",
+          "spatialHint": "Top horizontal branch",
+          "children": []
+        },
+        "led": {
+          "id": "led",
+          "label": "Red Light-Emitting Diode",
+          "description": "A red LED on the right side with its anode connected to the resistor and its cathode returning to the battery negative terminal.",
+          "spatialHint": "Right vertical branch",
+          "children": []
+        }
+      }
+    }
+  },
+  {
+    "id": "water-cycle",
+    "name": "Biology Water Cycle",
+    "previewUrl": "/samples/water-cycle.svg",
+    "tree": {
+      "title": "The Hydrologic Water Cycle",
+      "diagramType": "biology",
+      "summary": "A continuous natural cycle showing how water evaporates from oceans, condenses into clouds, falls as precipitation, and collects back into bodies of water.",
+      "rootId": "evaporation",
+      "nodes": {
+        "evaporation": {
+          "id": "evaporation",
+          "label": "1. Evaporation",
+          "description": "Heat from the sun warms surface water in oceans and lakes, turning liquid water into rising water vapor.",
+          "spatialHint": "Bottom right over ocean",
+          "children": ["condensation"]
+        },
+        "condensation": {
+          "id": "condensation",
+          "label": "2. Condensation",
+          "description": "As water vapor rises and cools high in the atmosphere, it condenses around dust particles to form clouds.",
+          "spatialHint": "Top center sky",
+          "children": ["precipitation"]
+        },
+        "precipitation": {
+          "id": "precipitation",
+          "label": "3. Precipitation",
+          "description": "When cloud droplets grow too heavy, gravity pulls them down as rain, snow, sleet, or hail.",
+          "spatialHint": "Top left over mountains",
+          "children": ["collection"]
+        },
+        "collection": {
+          "id": "collection",
+          "label": "4. Collection & Runoff",
+          "description": "Water flows over land as surface runoff into rivers and oceans, where the cycle begins again with evaporation.",
+          "spatialHint": "Bottom left to center",
+          "children": ["evaporation"]
+        }
+      }
+    }
+  }
+]

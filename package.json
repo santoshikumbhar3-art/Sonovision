@@ -1,14 +1,16 @@
 {
-  "name": "echodiagram-tmp",
+  "name": "echodiagram",
   "version": "0.1.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:api": "node scripts/test-api.mjs"
   },
   "dependencies": {
+    "@google/genai": "^3.9.0",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"

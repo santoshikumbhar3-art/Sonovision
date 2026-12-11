@@ -1,36 +1,103 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# EchoDiagram — Backend & AI Pipeline
 
-## Getting Started
+Audio-interactive STEM diagram & math reader for blind and low-vision students (Ryze Hacks 2026 — Accessible Education).
 
-First, run the development server:
+## Quick Start
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+1. **Install dependencies:**
+   ```bash
+   npm install
+   ```
+2. **Configure environment variables:**
+   Copy `.env.example` to `.env.local` and add your Gemini API key:
+   ```env
+   GEMINI_API_KEY=your_gemini_api_key_here
+   GEMINI_MODEL=gemini-2.5-flash
+   ```
+3. **Run the dev server:**
+   ```bash
+   npm run dev
+   ```
+4. **Run API tests** (with dev server running):
+   ```bash
+   npm run test:api
+   ```
+
+---
+
+## API Contracts (For Frontend)
+
+### `GET /api/health`
+Returns server health, active Gemini model, and whether `GEMINI_API_KEY` is configured (never exposes the key).
+
+**Response (`200 OK`):**
+```json
+{
+  "ok": true,
+  "model": "gemini-2.5-flash",
+  "hasKey": true
+}
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### `GET /api/samples`
+Returns 4 pre-validated `DiagramTree` samples for instant UI/audio testing and demo fallback.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+**Response (`200 OK`):**
+```json
+[
+  {
+    "id": "binary-search-tree",
+    "name": "CS Binary Search Tree",
+    "previewUrl": "/samples/binary-search-tree.svg",
+    "tree": {
+      "title": "Binary Search Tree (Root 50)",
+      "diagramType": "flowchart",
+      "summary": "A balanced binary search tree with seven nodes...",
+      "rootId": "n50",
+      "nodes": {
+        "n50": {
+          "id": "n50",
+          "label": "Root: 50",
+          "description": "The root node holds the value fifty...",
+          "spatialHint": "Top center",
+          "children": ["n30", "n70"]
+        }
+      }
+    }
+  }
+]
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### `POST /api/analyze`
+Converts an uploaded STEM diagram image (`PNG`, `JPG`, `WebP`) or single-page `PDF` (max `8MB`) into a validated `DiagramTree` with math-to-speech post-processing.
 
-## Learn More
+- **PDF Guidance (for Frontend):** Multi-page PDFs are rejected with `400` because Gemini cannot pick individual pages natively. Use `pdfjs-dist` client-side to render the user's selected page to a PNG and send that PNG to `/api/analyze` (or send a single-page PDF).
+- **Rate Limit:** 10 requests per minute per IP (`429 Too Many Requests` when exceeded).
+- **Caching:** In-memory SHA-256 cache is **per-instance best effort only** (resets on cold starts/redeploys).
 
-To learn more about Next.js, take a look at the following resources:
+**Request (Option A — `multipart/form-data`):**
+- Field `file`: File (`image/png`, `image/jpeg`, `image/webp`, `application/pdf`)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+**Request (Option B — `application/json`):**
+```json
+{
+  "imageBase64": "<base64-encoded-file>",
+  "mimeType": "image/png"
+}
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+**Response (`200 OK`):**
+```json
+{
+  "tree": { "...": "DiagramTree" },
+  "fallback": false
+}
+```
+*(If Gemini fails, times out after 20s, returns an invalid tree, or `GEMINI_API_KEY` is missing, returns `200` with `{ "tree": <cached sample>, "fallback": true, "fallbackReason": "timeout" | "invalid_tree" | "gemini_error" | "bad_image" }`.)*
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+**Error (`400 Bad Request`):**
+```json
+{
+  "error": "Unsupported file type \"application/pdf\". Allowed: PNG, JPG, WebP."
+}
+```
