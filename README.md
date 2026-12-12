@@ -90,10 +90,16 @@ Converts an uploaded STEM diagram image (`PNG`, `JPG`, `WebP`) or single-page `P
 ```json
 {
   "tree": { "...": "DiagramTree" },
-  "fallback": false
+  "fallback": false,
+  "cacheHit": false,
+  "modelUsed": "gemini-2.5-flash",
+  "qualityFlags": []
 }
 ```
-*(If Gemini fails, times out after 20s, returns an invalid tree, or `GEMINI_API_KEY` is missing, returns `200` with `{ "tree": <cached sample>, "fallback": true, "fallbackReason": "timeout" | "invalid_tree" | "gemini_error" | "bad_image" }`.)*
+- **On Failure (`fallback: true`):** Returns `200` with `{ "fallback": true, "fallbackReason": "timeout" | "invalid_tree" | "gemini_error" | "bad_image", "fallbackDetail": "...", "tree": null, "suggestedSampleId": "binary-search-tree", "modelUsed": "..." }`.
+- **Frontend Rule:** When `tree` is `null`, the frontend **must** speak `"I could not analyze this image"` instead of silently reading an unrelated sample. Pass header `x-allow-sample-fallback: 1` only if you explicitly want `tree` populated with `suggestedSampleId`.
+- **Precomputed Shortcut:** Exact SHA-256 matches in `src/data/precomputed.json` return immediately with `cacheHit: true, source: "precomputed"`.
+- **Model Fallback Chain:** Configured via `GEMINI_FALLBACK_MODELS` (default `gemini-2.5-flash-lite,gemini-2.0-flash`).
 
 **Error (`400 Bad Request`):**
 ```json

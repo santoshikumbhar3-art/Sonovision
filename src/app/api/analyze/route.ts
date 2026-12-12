@@ -1,6 +1,7 @@
 import { createHash } from "crypto";
 import { NextResponse } from "next/server";
 import { GoogleGenAI, Type } from "@google/genai";
+import precomputedData from "@/data/precomputed.json";
 import samplesData from "@/data/samples.json";
 import { mathToSpeech } from "@/lib/mathToSpeech";
 import { qualityCheck } from "@/lib/qualityCheck";
@@ -17,7 +18,8 @@ const ALLOWED_MIME_TYPES = new Set([
   "image/webp",
   "application/pdf",
 ]);
-const TIMEOUT_MS = 20_000;
+const TOTAL_BUDGET_MS = 45_000;
+const BACKOFF_MS = [1000, 3000, 7000];
 const RATE_LIMIT_MAX = 30;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 
@@ -31,6 +33,7 @@ interface SampleItem {
 }
 
 const samples = samplesData as unknown as SampleItem[];
+const precomputed = precomputedData as unknown as Record<string, DiagramTree>;
 const memoryCache = new Map<string, DiagramTree>();
 const rateLimitMap = new Map<string, number[]>();
 
@@ -128,22 +131,58 @@ function toDiagramTree(raw: GeminiRawTree): DiagramTree {
   };
 }
 
-function fallbackResponse(reason: FallbackReason, startTime: number) {
+function sanitizeDetail(msg: string): string {
+  return msg.replace(/AIza[0-9A-Za-z_-]{20,}/g, "[REDACTED]").slice(0, 200);
+}
+
+function isRetryableError(err: unknown): { retryable: boolean; isRateLimit: boolean; retryDelayMs?: number; detail: string } {
+  const msg = err instanceof Error ? err.message : String(err);
+  const status = (err as { status?: number })?.status;
+  const isRateLimit = status === 429 || /\b429\b|RESOURCE_EXHAUSTED|TooManyRequests/i.test(msg);
+  const isUnavailable = status === 503 || /\b503\b|UNAVAILABLE|ServiceUnavailable/i.test(msg);
+  const isNetwork = /fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND/i.test(msg);
+
+  let retryDelayMs: number | undefined;
+  const delayMatch = msg.match(/retryDelay["']?\s*:\s*["']?(\d+(?:\.\d+)?)s/i);
+  if (delayMatch) {
+    retryDelayMs = Math.ceil( parseFloat(delayMatch[1]) * 1000 );
+  }
+
+  return {
+    retryable: isRateLimit || isUnavailable || isNetwork,
+    isRateLimit,
+    retryDelayMs,
+    detail: sanitizeDetail(status ? `[${status}] ${msg}` : msg),
+  };
+}
+
+function fallbackResponse(
+  reason: FallbackReason,
+  detail: string,
+  startTime: number,
+  allowSampleFallback: boolean,
+  modelUsed?: string
+) {
+  const safeDetail = sanitizeDetail(detail);
   console.warn(
-    `[POST /api/analyze] fallback=true reason=${reason} duration=${Date.now() - startTime}ms`
+    `[POST /api/analyze] fallback=true reason=${reason} model=${modelUsed || "none"} detail="${safeDetail}" duration=${Date.now() - startTime}ms`
   );
   return NextResponse.json({
-    tree: samples[0].tree,
     fallback: true,
     fallbackReason: reason,
+    fallbackDetail: safeDetail,
+    tree: allowSampleFallback ? samples[0].tree : null,
+    suggestedSampleId: samples[0].id,
+    modelUsed: modelUsed || null,
   });
 }
 
-async function callGeminiWithTimeout(
+async function callModelOnce(
   ai: GoogleGenAI,
   model: string,
   base64Data: string,
   mimeType: string,
+  remainingMs: number,
   extraInstruction?: string
 ): Promise<DiagramTree> {
   const prompt = extraInstruction
@@ -151,7 +190,7 @@ async function callGeminiWithTimeout(
     : SYSTEM_PROMPT;
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), Math.max(remainingMs, 1000));
 
   try {
     const response = await Promise.race([
@@ -194,6 +233,8 @@ export async function POST(request: Request) {
   const ip =
     request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
   const noCache = request.headers.get("x-no-cache") === "1";
+  const allowSampleFallback =
+    request.headers.get("x-allow-sample-fallback") === "1";
   const skipRateLimit = noCache && process.env.NODE_ENV !== "production";
 
   if (!skipRateLimit && !checkRateLimit(ip)) {
@@ -205,7 +246,6 @@ export async function POST(request: Request) {
 
   let fileBuffer: Buffer;
   let mimeType: string;
-
   const contentType = request.headers.get("content-type") ?? "";
 
   try {
@@ -257,7 +297,12 @@ export async function POST(request: Request) {
       const cleaned = body.imageBase64.replace(/^data:[^;]+;base64,/, "");
       fileBuffer = Buffer.from(cleaned, "base64");
       if (fileBuffer.length === 0) {
-        return fallbackResponse("bad_image", startTime);
+        return fallbackResponse(
+          "bad_image",
+          "Empty image buffer",
+          startTime,
+          allowSampleFallback
+        );
       }
       if (fileBuffer.length > MAX_BYTES) {
         return NextResponse.json(
@@ -269,7 +314,10 @@ export async function POST(request: Request) {
       }
     } else {
       return NextResponse.json(
-        { error: "Content-Type must be multipart/form-data or application/json." },
+        {
+          error:
+            "Content-Type must be multipart/form-data or application/json.",
+        },
         { status: 400 }
       );
     }
@@ -291,67 +339,151 @@ export async function POST(request: Request) {
   }
 
   const hash = createHash("sha256").update(fileBuffer).digest("hex");
-  const cached = noCache ? undefined : memoryCache.get(hash);
-  if (cached) {
-    console.log(
-      `[POST /api/analyze] cache=hit hash=${hash.slice(0, 8)} duration=${Date.now() - startTime}ms`
-    );
-    return NextResponse.json({ tree: cached, fallback: false, cacheHit: true, qualityFlags: [] });
+
+  if (!noCache) {
+    if (precomputed[hash]) {
+      return NextResponse.json({
+        tree: precomputed[hash],
+        fallback: false,
+        cacheHit: true,
+        source: "precomputed",
+        modelUsed: "precomputed",
+        qualityFlags: [],
+      });
+    }
+    const cached = memoryCache.get(hash);
+    if (cached) {
+      return NextResponse.json({
+        tree: cached,
+        fallback: false,
+        cacheHit: true,
+        modelUsed: "cache",
+        qualityFlags: [],
+      });
+    }
   }
 
   const apiKey = process.env.GEMINI_API_KEY;
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const primaryModel = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const fallbackModels = (
+    process.env.GEMINI_FALLBACK_MODELS ?? "gemini-2.5-flash-lite,gemini-2.0-flash"
+  )
+    .split(",")
+    .map((m) => m.trim())
+    .filter(Boolean);
+  const modelChain = [primaryModel, ...fallbackModels];
 
   if (!apiKey) {
-    return fallbackResponse("gemini_error", startTime);
+    return fallbackResponse(
+      "gemini_error",
+      "GEMINI_API_KEY is not configured",
+      startTime,
+      allowSampleFallback
+    );
   }
 
   const ai = new GoogleGenAI({ apiKey });
   const base64Data = fileBuffer.toString("base64");
 
-  try {
-    let tree = await callGeminiWithTimeout(ai, model, base64Data, mimeType);
-    let validation = validateTree(tree);
-    let quality = qualityCheck(tree);
+  let lastDetail = "Unknown Gemini error";
+  let lastReason: FallbackReason = "gemini_error";
+  let lastModel = primaryModel;
+  let geminiCalls = 0;
 
-    if (!validation.valid || !quality.ok) {
-      const issues = [...validation.errors, ...quality.flags];
-      console.warn(
-        `[POST /api/analyze] First attempt flagged (${issues.join("; ")}), retrying once...`
-      );
-      tree = await callGeminiWithTimeout(
-        ai,
-        model,
-        base64Data,
-        mimeType,
-        issues.join("; ")
-      );
-      validation = validateTree(tree);
-      quality = qualityCheck(tree);
+  for (const model of modelChain) {
+    lastModel = model;
+    let hitRateLimitOnModel = false;
+
+    for (let attempt = 0; attempt <= BACKOFF_MS.length; attempt++) {
+      const elapsed = Date.now() - startTime;
+      const remaining = TOTAL_BUDGET_MS - elapsed;
+      if (remaining <= 1000) {
+        return fallbackResponse(
+          "timeout",
+          `Total 45s budget exceeded. Last error: ${lastDetail}`,
+          startTime,
+          allowSampleFallback,
+          model
+        );
+      }
+
+      try {
+        geminiCalls++;
+        let tree = await callModelOnce(ai, model, base64Data, mimeType, remaining);
+        let validation = validateTree(tree);
+        let quality = qualityCheck(tree);
+
+        // Quality/validation retry only if we didn't hit rate limit and have budget
+        if ((!validation.valid || !quality.ok) && !hitRateLimitOnModel) {
+          const issues = [...validation.errors, ...quality.flags];
+          const remAfter = TOTAL_BUDGET_MS - (Date.now() - startTime);
+          if (remAfter > 2000) {
+            console.warn(
+              `[POST /api/analyze] model=${model} flagged (${issues.join("; ")}), retrying once...`
+            );
+            geminiCalls++;
+            tree = await callModelOnce(
+              ai,
+              model,
+              base64Data,
+              mimeType,
+              remAfter,
+              issues.join("; ")
+            );
+            validation = validateTree(tree);
+            quality = qualityCheck(tree);
+          }
+        }
+
+        if (!validation.valid) {
+          lastReason = "invalid_tree";
+          lastDetail = validation.errors.join("; ");
+          break; // try next model
+        }
+
+        memoryCache.set(hash, tree);
+        console.log(
+          `[POST /api/analyze] model=${model} calls=${geminiCalls} flags=${quality.flags.length} duration=${Date.now() - startTime}ms`
+        );
+        return NextResponse.json({
+          tree,
+          fallback: false,
+          cacheHit: false,
+          modelUsed: model,
+          qualityFlags: quality.flags,
+        });
+      } catch (err) {
+        const info = isRetryableError(err);
+        if (info.isRateLimit) hitRateLimitOnModel = true;
+        lastDetail = info.detail;
+        lastReason =
+          err instanceof Error && err.message === "TIMEOUT"
+            ? "timeout"
+            : "gemini_error";
+
+        console.error(
+          `[POST /api/analyze] model=${model} attempt=${attempt + 1} error=${info.detail}`
+        );
+
+        if (!info.retryable || attempt === BACKOFF_MS.length) {
+          break; // move to next model in chain
+        }
+
+        const waitMs = Math.min(
+          info.retryDelayMs ?? BACKOFF_MS[attempt],
+          Math.max(TOTAL_BUDGET_MS - (Date.now() - startTime) - 1500, 0)
+        );
+        if (waitMs <= 0) break;
+        await new Promise((r) => setTimeout(r, waitMs));
+      }
     }
-
-    if (!validation.valid) {
-      return fallbackResponse("invalid_tree", startTime);
-    }
-
-    if (!quality.ok) {
-      console.warn(
-        `[POST /api/analyze] Quality flags after retry: ${quality.flags.join("; ")}`
-      );
-    }
-
-    memoryCache.set(hash, tree);
-    console.log(
-      `[POST /api/analyze] cache=miss success=true flags=${quality.flags.length} duration=${Date.now() - startTime}ms`
-    );
-    return NextResponse.json({
-      tree,
-      fallback: false,
-      cacheHit: false,
-      qualityFlags: quality.flags,
-    });
-  } catch (err) {
-    const isTimeout = err instanceof Error && err.message === "TIMEOUT";
-    return fallbackResponse(isTimeout ? "timeout" : "gemini_error", startTime);
   }
+
+  return fallbackResponse(
+    lastReason,
+    lastDetail,
+    startTime,
+    allowSampleFallback,
+    lastModel
+  );
 }
