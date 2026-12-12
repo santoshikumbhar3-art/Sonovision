@@ -18,7 +18,7 @@ const ALLOWED_MIME_TYPES = new Set([
   "application/pdf",
 ]);
 const TIMEOUT_MS = 20_000;
-const RATE_LIMIT_MAX = 10;
+const RATE_LIMIT_MAX = 30;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 
 type FallbackReason = "timeout" | "invalid_tree" | "gemini_error" | "bad_image";
@@ -108,20 +108,21 @@ function countPdfPages(buf: Buffer): number {
 }
 
 function toDiagramTree(raw: GeminiRawTree): DiagramTree {
+  const isMath = raw.diagramType === "math";
   const nodesRecord: Record<string, DiagramNode> = {};
   for (const node of raw.nodes ?? []) {
     nodesRecord[node.id] = {
       id: node.id,
-      label: mathToSpeech(node.label),
-      description: mathToSpeech(node.description),
+      label: mathToSpeech(node.label, isMath),
+      description: mathToSpeech(node.description, isMath),
       ...(node.spatialHint ? { spatialHint: node.spatialHint } : {}),
       children: Array.isArray(node.children) ? node.children : [],
     };
   }
   return {
-    title: mathToSpeech(raw.title),
+    title: mathToSpeech(raw.title, isMath),
     diagramType: raw.diagramType,
-    summary: mathToSpeech(raw.summary),
+    summary: mathToSpeech(raw.summary, isMath),
     rootId: raw.rootId,
     nodes: nodesRecord,
   };
@@ -192,10 +193,12 @@ export async function POST(request: Request) {
   const startTime = Date.now();
   const ip =
     request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const noCache = request.headers.get("x-no-cache") === "1";
+  const skipRateLimit = noCache && process.env.NODE_ENV !== "production";
 
-  if (!checkRateLimit(ip)) {
+  if (!skipRateLimit && !checkRateLimit(ip)) {
     return NextResponse.json(
-      { error: "Rate limit exceeded. Maximum 10 requests per minute." },
+      { error: "Rate limit exceeded. Maximum 30 requests per minute." },
       { status: 429 }
     );
   }
@@ -288,12 +291,12 @@ export async function POST(request: Request) {
   }
 
   const hash = createHash("sha256").update(fileBuffer).digest("hex");
-  const cached = memoryCache.get(hash);
+  const cached = noCache ? undefined : memoryCache.get(hash);
   if (cached) {
     console.log(
       `[POST /api/analyze] cache=hit hash=${hash.slice(0, 8)} duration=${Date.now() - startTime}ms`
     );
-    return NextResponse.json({ tree: cached, fallback: false, qualityFlags: [] });
+    return NextResponse.json({ tree: cached, fallback: false, cacheHit: true, qualityFlags: [] });
   }
 
   const apiKey = process.env.GEMINI_API_KEY;
@@ -344,6 +347,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       tree,
       fallback: false,
+      cacheHit: false,
       qualityFlags: quality.flags,
     });
   } catch (err) {
