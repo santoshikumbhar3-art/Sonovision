@@ -46,8 +46,8 @@ Rules:
 - Include "spatialHint" using concrete positions (e.g. "top left", "right of the equals sign", "below the fraction bar"). Siblings under the same parent MUST NEVER share the same spatialHint.
 - NO math symbols or LaTeX anywhere in the output (^, _, \\, $, {, }). Speak every equation fully in natural English words.
 - For math: break equations into drillable sub-expressions (numerator, denominator, each term, radicand, etc.) with depth up to 4 and at least 6 nodes total. Never create filler nodes like "the left side variable"; every leaf node must add new mathematical meaning.
-- For charts/graphs: ALWAYS state axis names, units, overall trend, and key max/min values.
-- For flowcharts: describe branch conditions explicitly (e.g., "if yes, goes to...").
+- For charts/graphs: add one child node per bar, point, or slice with its estimated value and unit (e.g., "March: about 78 percent"). State axis min, max, and tick units. Put the legend in its own node. If values are estimated, say "about".
+- For flowcharts and any diagram with text: every node description MUST include the exact text written in that box or label, quoted in words. Decision nodes must state the actual question and what each branch is labeled. For loops, say which node the arrow returns to by name.
 - For circuits: describe components and connections in order along the path.
 - Ensure rootId exists in nodes, every child id exists in nodes, and there are no orphan nodes or cycles (cycles are only allowed if diagramType is "biology").`;
 

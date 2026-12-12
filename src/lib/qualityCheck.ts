@@ -20,6 +20,26 @@ export function qualityCheck(tree: DiagramTree): QualityResult {
     flags.push(`Math tree has only ${nodeEntries.length} nodes (minimum 6 required).`);
   }
 
+  // (b2) Chart tree must contain at least one node with a numeric value/word
+  if (tree.diagramType === "chart") {
+    const hasValue = nodeEntries.some(([, n]) =>
+      /\d|\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|percent)\b/i.test(
+        n.description || ""
+      )
+    );
+    if (!hasValue) {
+      flags.push("Chart tree must contain at least one node with a numeric value or unit.");
+    }
+  }
+
+  // (b3) Reject generic-only descriptions
+  const GENERIC_RE = /\b(asks a question|a box that|a shape that)\b/i;
+  for (const [id, node] of nodeEntries) {
+    if (GENERIC_RE.test(node.description || "")) {
+      flags.push(`Node "${id}" description is too generic: "${node.description}".`);
+    }
+  }
+
   // (a) Siblings must never share the same spatialHint
   for (const [parentId, parent] of nodeEntries) {
     if (!Array.isArray(parent.children) || parent.children.length < 2) continue;

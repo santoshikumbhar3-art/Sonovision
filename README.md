@@ -101,6 +101,12 @@ Converts an uploaded STEM diagram image (`PNG`, `JPG`, `WebP`) or single-page `P
 - **Precomputed Shortcut:** Exact SHA-256 matches in `src/data/precomputed.json` return immediately with `cacheHit: true, source: "precomputed"`.
 - **Model Fallback Chain:** Configured via `GEMINI_FALLBACK_MODELS` (default `gemini-2.5-flash-lite,gemini-2.0-flash`).
 
+---
+
+## Frontend Contract
+- **Null Tree Handling:** When `fallback: true` and `tree` is `null`, the frontend **must** speak `"I could not analyze this image"` and offer the pre-validated samples from `GET /api/samples`.
+- **Loading & Speech Cue:** Show a visible loading state while `/api/analyze` is in flight, and speak `"Analyzing"` if the request exceeds `1.5s`.
+
 **Error (`400 Bad Request`):**
 ```json
 {
