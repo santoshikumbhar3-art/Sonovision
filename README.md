@@ -1,4 +1,4 @@
-# EchoDiagram — Backend & AI Pipeline
+# SonoVision — Backend & AI Pipeline
 
 Audio-interactive STEM diagram & math reader for blind and low-vision students (Ryze Hacks 2026 — Accessible Education).
 
