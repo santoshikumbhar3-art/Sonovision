@@ -1,7 +1,7 @@
 export default function Home() {
   return (
     <main style={{ fontFamily: "system-ui, sans-serif", padding: "2rem", maxWidth: "600px" }}>
-      <h1>EchoDiagram API</h1>
+      <h1>SonoVision API</h1>
       <p>Backend service for audio-interactive STEM diagram exploration.</p>
       <ul>
         <li>
