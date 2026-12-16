@@ -113,3 +113,8 @@ Converts an uploaded STEM diagram image (`PNG`, `JPG`, `WebP`) or single-page `P
   "error": "Unsupported file type \"application/pdf\". Allowed: PNG, JPG, WebP."
 }
 ```
+
+---
+
+## Frontend
+The accessible UI (upload, keyboard tree, audio engine, themes) is documented in [`docs/FRONTEND.md`](docs/FRONTEND.md).
